@@ -359,10 +359,8 @@ document.querySelectorAll("#join-dialog .tab").forEach((tab) => {
 });
 
 function syncJoinModalUI() {
-  const dict = SATI_I18N[prefs.lang] || SATI_I18N.vi;
   document.querySelectorAll("#join-dialog .tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === selectedModalMode));
   document.getElementById("room-code-field").classList.toggle("hidden", selectedModalMode === "solo");
-  document.getElementById("mode-note").textContent = selectedModalMode === "group" ? dict.note_group : dict.note_solo;
 }
 
 document.getElementById("join-form").addEventListener("submit", (e) => {
