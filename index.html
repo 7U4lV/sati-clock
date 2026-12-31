@@ -29,7 +29,7 @@
       <section class="clock-overlay" id="clock-overlay">
         <div id="date-label" class="date-label"></div>
         <button id="timer-display" class="timer-display" type="button" title="Tap for controls">00:00</button>
-        <div id="status-label" class="status-label" data-i18n="solo">Solo</div>
+        <div id="status-label" class="status-label" data-i18n="solo">Offline</div>
       </section>
 
       <section id="controls-sheet" class="sheet hidden" role="region" aria-label="Session controls">
@@ -51,7 +51,7 @@
       </section>
     </main>
 
-    <!-- Modal Join Room (Nearby/Group WS + Global Nostr) -->
+    <!-- Modal Join Room (Offline / Online RoomDO WS) -->
     <dialog id="join-dialog" class="modal">
       <form method="dialog" class="modal-card" id="join-form">
         <div class="modal-head">
@@ -60,9 +60,8 @@
         </div>
 
         <div class="tabs" role="tablist">
-          <button type="button" class="tab active" data-mode="solo" data-i18n="solo">Solo</button>
-          <button type="button" class="tab" data-mode="group" data-i18n="nearby_group">Lân cận / Nhóm</button>
-          <button type="button" class="tab" data-mode="global" data-i18n="global_mode">Toàn cầu</button>
+          <button type="button" class="tab active" data-mode="solo" data-i18n="solo">Offline</button>
+          <button type="button" class="tab" data-mode="group" data-i18n="nearby_group">Online</button>
         </div>
 
         <label class="field">
@@ -77,13 +76,8 @@
 
         <div id="mode-note" class="notice"></div>
 
-        <label class="checkbox-row hidden" id="global-consent-row">
-          <input id="input-global-consent" type="checkbox" />
-          <span data-i18n="global_consent">Tôi hiểu biệt danh, trạng thái và mã phòng có thể được lưu trên relay công khai.</span>
-        </label>
-
         <div class="modal-actions">
-          <button type="button" id="btn-leave-room" class="btn btn-ghost" data-i18n="leave">Rời phòng</button>
+          <button type="button" id="btn-leave-room" class="btn btn-ghost" data-i18n="leave">Về Offline</button>
           <button type="submit" class="btn btn-primary" data-i18n="join">Tham gia</button>
         </div>
       </form>
@@ -155,7 +149,7 @@
 
         <label class="field hidden" id="ws-endpoint-field">
           <span>Cloudflare RoomDO WS</span>
-          <input id="input-ws-url" type="url" placeholder="wss://sati-clock-ws.<subdomain>.workers.dev/" />
+          <input id="input-ws-url" type="url" placeholder="wss://sati-clock-ws.tuananh-som2.workers.dev/" />
         </label>
 
         <div class="modal-actions">
@@ -168,7 +162,6 @@
 
   <script src="./i18n.js"></script>
   <script src="./sati-clock-ws.js"></script>
-  <script src="./nostr.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
