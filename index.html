@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="vi" data-theme="gold">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D0B09" />
+  <title>Sati Clock</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-title" data-i18n="app_name">Sati Clock</span>
+        <span class="brand-sub" data-i18n="tagline">Một bầu trời. Một hơi thở.</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-join" class="btn btn-ghost" type="button" data-i18n="join_room">Vào phòng</button>
+        <button id="btn-settings" class="btn btn-ghost" type="button" data-i18n="settings">Cài đặt</button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage" aria-live="polite">
+      <canvas id="sky-canvas" class="layer-canvas" aria-hidden="true"></canvas>
+      <img id="pavilion-img" class="pavilion-img" src="./assets/pavilion.webp" alt="" />
+      <canvas id="breath-canvas" class="layer-canvas" aria-hidden="true"></canvas>
+
+      <section class="clock-overlay" id="clock-overlay">
+        <div id="date-label" class="date-label"></div>
+        <button id="timer-display" class="timer-display" type="button" title="Tap for controls">00:00</button>
+        <div id="status-label" class="status-label" data-i18n="solo">Solo</div>
+      </section>
+
+      <section id="controls-sheet" class="sheet hidden" role="region" aria-label="Session controls">
+        <div class="presets" id="duration-presets">
+          <button class="chip" data-sec="300" type="button">5m</button>
+          <button class="chip" data-sec="600" type="button">10m</button>
+          <button class="chip" data-sec="1200" type="button">20m</button>
+          <button class="chip" data-sec="1800" type="button">30m</button>
+          <button class="chip" data-sec="3600" type="button">60m</button>
+          <button class="chip" data-sec="0" type="button" data-i18n="open_ended">Tự do</button>
+        </div>
+        <div class="control-row">
+          <button id="btn-start" class="btn btn-primary" type="button" data-i18n="start">Bắt đầu</button>
+          <button id="btn-pause" class="btn btn-secondary" type="button" data-i18n="pause">Tạm dừng</button>
+          <button id="btn-end" class="btn btn-danger" type="button" data-i18n="end_session">Kết thúc</button>
+          <button id="btn-namaste" class="btn btn-accent hidden" type="button">Namaste!</button>
+        </div>
+        <div id="room-roster" class="roster hidden"></div>
+      </section>
+    </main>
+
+    <!-- Modal Join Room (Nearby/Group WS + Global Nostr) -->
+    <dialog id="join-dialog" class="modal">
+      <form method="dialog" class="modal-card" id="join-form">
+        <div class="modal-head">
+          <h2 data-i18n="join_room">Vào phòng</h2>
+          <button type="button" id="close-join" class="btn btn-ghost">✕</button>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-mode="solo" data-i18n="solo">Solo</button>
+          <button type="button" class="tab" data-mode="group" data-i18n="nearby_group">Lân cận / Nhóm</button>
+          <button type="button" class="tab" data-mode="global" data-i18n="global_mode">Toàn cầu</button>
+        </div>
+
+        <label class="field">
+          <span data-i18n="nickname">Biệt danh</span>
+          <input id="input-nick" type="text" maxlength="16" placeholder="Sky" autocomplete="off" />
+        </label>
+
+        <label class="field" id="room-code-field">
+          <span data-i18n="room_code">Mã phòng (0000–9999)</span>
+          <input id="input-room" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" value="0000" />
+        </label>
+
+        <div id="mode-note" class="notice"></div>
+
+        <label class="checkbox-row hidden" id="global-consent-row">
+          <input id="input-global-consent" type="checkbox" />
+          <span data-i18n="global_consent">Tôi hiểu biệt danh, trạng thái và mã phòng có thể được lưu trên relay công khai.</span>
+        </label>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-leave-room" class="btn btn-ghost" data-i18n="leave">Rời phòng</button>
+          <button type="submit" class="btn btn-primary" data-i18n="join">Tham gia</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Modal Settings -->
+    <dialog id="settings-dialog" class="modal">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 data-i18n="settings">Cài đặt</h2>
+          <button type="button" id="close-settings" class="btn btn-ghost">✕</button>
+        </div>
+
+        <label class="field">
+          <span data-i18n="appearance">Giao diện</span>
+          <select id="sel-theme">
+            <option value="gold">Warm Gold</option>
+            <option value="cream">Warm Cream</option>
+            <option value="green">Bitchat Green</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span data-i18n="language">Ngôn ngữ</span>
+          <select id="sel-lang">
+            <option value="vi">Tiếng Việt</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span data-i18n="text_size">Cỡ chữ đồng hồ</span>
+          <input id="rng-size" type="range" min="40" max="96" step="2" value="64" />
+        </label>
+
+        <label class="field">
+          <span data-i18n="artwork">Ảnh nền</span>
+          <select id="sel-art">
+            <option value="pavilion">Đình núi (pavilion.webp)</option>
+            <option value="dots">Bản đồ chấm (sky_dots.bin)</option>
+            <option value="none">Ẩn ảnh nền</option>
+          </select>
+        </label>
+
+        <label class="checkbox-row">
+          <input id="chk-saver" type="checkbox" checked />
+          <span data-i18n="saver_fps">Tiết kiệm pin (12/6 FPS)</span>
+        </label>
+
+        <label class="checkbox-row">
+          <input id="chk-reduce-motion" type="checkbox" />
+          <span data-i18n="reduce_motion">Giảm chuyển động</span>
+        </label>
+
+        <label class="checkbox-row">
+          <input id="chk-keep-on" type="checkbox" />
+          <span data-i18n="keep_on">Giữ màn hình luôn bật</span>
+        </label>
+
+        <label class="checkbox-row">
+          <input id="chk-bell" type="checkbox" checked />
+          <span data-i18n="meditation_bell">Chuông mở và đóng phiên</span>
+        </label>
+
+        <label class="checkbox-row">
+          <input id="chk-seconds" type="checkbox" />
+          <span data-i18n="show_seconds">Hiện giây</span>
+        </label>
+
+        <label class="field">
+          <span>Cloudflare RoomDO WS</span>
+          <input id="input-ws-url" type="url" placeholder="wss://sati-clock-ws.<subdomain>.workers.dev/" />
+        </label>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-reset-prefs" class="btn btn-danger" data-i18n="reset_prefs">Đặt lại cài đặt</button>
+          <button type="button" id="btn-save-settings" class="btn btn-primary" data-i18n="save">Lưu</button>
+        </div>
+      </div>
+    </dialog>
+  </div>
+
+  <script src="./i18n.js"></script>
+  <script src="./sati-clock-ws.js"></script>
+  <script src="./nostr.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

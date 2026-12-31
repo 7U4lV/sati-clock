@@ -1,0 +1,85 @@
+const SATI_I18N = {
+  vi: {
+    app_name: "Sati Clock",
+    tagline: "Một bầu trời. Một hơi thở.",
+    solo: "Solo",
+    nearby_group: "Lân cận / Nhóm",
+    global_mode: "Toàn cầu",
+    join_room: "Vào phòng",
+    join: "Tham gia",
+    leave: "Rời phòng",
+    settings: "Cài đặt",
+    start: "Bắt đầu",
+    pause: "Tạm dừng",
+    resume: "Tiếp tục",
+    end_session: "Kết thúc",
+    open_ended: "Tự do",
+    nickname: "Biệt danh",
+    room_code: "Mã phòng (0000–9999)",
+    appearance: "Giao diện",
+    language: "Ngôn ngữ",
+    text_size: "Cỡ chữ đồng hồ",
+    artwork: "Ảnh nền",
+    saver_fps: "Tiết kiệm pin (12/6 FPS)",
+    reduce_motion: "Giảm chuyển động",
+    keep_on: "Giữ màn hình luôn bật",
+    meditation_bell: "Chuông mở và đóng phiên",
+    show_seconds: "Hiện giây",
+    reset_prefs: "Đặt lại cài đặt",
+    save: "Lưu",
+    global_consent: "Tôi hiểu biệt danh, trạng thái và mã phòng có thể được lưu trên relay công khai.",
+    note_solo: "Chế độ Solo chạy 100% ngoại tuyến trên thiết bị.",
+    note_group: "Trình duyệt không hỗ trợ BLE Advertising hay chạy nền sau khởi động lại. Phòng Lân cận / Nhóm dùng WebSocket qua Cloudflare Workers (RoomDO).",
+    note_global: "Chế độ Toàn cầu kết nối trực tiếp tới relay Nostr / Sati D1. Không dùng tên thật.",
+    namaste_sent: "Đã gửi Namaste!",
+    status_meditating: "Đang thiền",
+    status_paused: "Tạm dừng",
+    status_idle: "Sẵn sàng"
+  },
+  en: {
+    app_name: "Sati Clock",
+    tagline: "One sky. One breath.",
+    solo: "Solo",
+    nearby_group: "Nearby / Group",
+    global_mode: "Global",
+    join_room: "Join room",
+    join: "Join",
+    leave: "Leave",
+    settings: "Settings",
+    start: "Start",
+    pause: "Pause",
+    resume: "Resume",
+    end_session: "End",
+    open_ended: "Open-ended",
+    nickname: "Nickname",
+    room_code: "Room code (0000–9999)",
+    appearance: "Appearance",
+    language: "Language",
+    text_size: "Timer text size",
+    artwork: "Artwork",
+    saver_fps: "Battery saver (12/6 FPS)",
+    reduce_motion: "Reduce motion",
+    keep_on: "Keep screen on",
+    meditation_bell: "Opening and closing bell",
+    show_seconds: "Show seconds",
+    reset_prefs: "Reset local preferences",
+    save: "Save",
+    global_consent: "I understand nicknames, status, and room codes may be stored on public relays.",
+    note_solo: "Solo runs 100% offline on this device.",
+    note_group: "Browsers do not support BLE advertising or post-reboot background services. Nearby / Group uses WebSocket via Cloudflare Workers (RoomDO).",
+    note_global: "Global connects directly to Nostr / Sati D1 relays. Avoid real names.",
+    namaste_sent: "Namaste! sent",
+    status_meditating: "Meditating",
+    status_paused: "Paused",
+    status_idle: "Idle"
+  }
+};
+
+function applyI18n(lang) {
+  const dict = SATI_I18N[lang] || SATI_I18N.vi;
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (dict[key]) el.textContent = dict[key];
+  });
+}
