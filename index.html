@@ -29,7 +29,7 @@
       <section class="clock-overlay" id="clock-overlay">
         <div id="date-label" class="date-label"></div>
         <button id="timer-display" class="timer-display" type="button" title="Tap for controls">00:00</button>
-        <div id="status-label" class="status-label" data-i18n="solo">Offline</div>
+        <div id="status-label" class="status-label" data-i18n="nearby_group">Online</div>
       </section>
 
       <section id="controls-sheet" class="sheet hidden" role="region" aria-label="Session controls">
@@ -45,13 +45,13 @@
           <button id="btn-start" class="btn btn-primary" type="button" data-i18n="start">Bắt đầu</button>
           <button id="btn-pause" class="btn btn-secondary" type="button" data-i18n="pause">Tạm dừng</button>
           <button id="btn-end" class="btn btn-danger" type="button" data-i18n="end_session">Kết thúc</button>
-          <button id="btn-namaste" class="btn btn-accent hidden" type="button">Namaste!</button>
+          <button id="btn-namaste" class="btn btn-accent" type="button">Namaste!</button>
         </div>
         <div id="room-roster" class="roster hidden"></div>
       </section>
     </main>
 
-    <!-- Modal Join Room (Offline / Online RoomDO WS) -->
+    <!-- Modal Join Room -->
     <dialog id="join-dialog" class="modal">
       <form method="dialog" class="modal-card" id="join-form">
         <div class="modal-head">
@@ -59,14 +59,9 @@
           <button type="button" id="close-join" class="btn btn-ghost">✕</button>
         </div>
 
-        <div class="tabs" role="tablist">
-          <button type="button" class="tab active" data-mode="solo" data-i18n="solo">Offline</button>
-          <button type="button" class="tab" data-mode="group" data-i18n="nearby_group">Online</button>
-        </div>
-
         <label class="field">
           <span data-i18n="nickname">Biệt danh</span>
-          <input id="input-nick" type="text" maxlength="16" placeholder="Sky" autocomplete="off" />
+          <input id="input-nick" type="text" maxlength="16" placeholder="Mèo Đen" autocomplete="off" />
         </label>
 
         <label class="field" id="room-code-field">
@@ -75,7 +70,6 @@
         </label>
 
         <div class="modal-actions">
-          <button type="button" id="btn-leave-room" class="btn btn-ghost" data-i18n="leave">Về Offline</button>
           <button type="submit" class="btn btn-primary" data-i18n="join">Tham gia</button>
         </div>
       </form>
