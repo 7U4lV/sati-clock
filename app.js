@@ -26,7 +26,7 @@ function loadPrefs() {
     const theme = ["gold", "cream", "green"].includes(parsed.theme) ? parsed.theme : "gold";
     const lang = ["vi", "en"].includes(parsed.lang) ? parsed.lang : "vi";
     const art = ["pavilion", "dots", "none"].includes(parsed.art) ? parsed.art : "pavilion";
-    const mode = ["solo", "group", "global"].includes(parsed.mode) ? parsed.mode : "group";
+    const mode = parsed.mode === "solo" ? "solo" : "group";
     const wsEndpoint = /^wss?:\/\//i.test(String(parsed.wsEndpoint || "").trim())
       ? String(parsed.wsEndpoint).trim()
       : SATI_CLOCK_WS_ENDPOINT;
@@ -73,13 +73,7 @@ const wsClient = new SatiClockRoomClient({
   onDuplicate: () => {
     prefs.mode = "solo";
     applyVisuals();
-    showToast(prefs.lang === "en" ? "Moved to another tab (Solo)" : "Đã chuyển sang tab khác (Solo)");
-  }
-});
-const nostrClient = new SatiNostrBridge((ev) => {
-  if (ev === "connected" || ev === "disconnected" || ev === "error") {
-    lastWsState = ev;
-    updateStatusLabel(ev);
+    showToast(prefs.lang === "en" ? "Moved to another tab (Offline)" : "Đã chuyển sang tab khác (Offline)");
   }
 });
 
@@ -119,10 +113,9 @@ if (tabChannel) {
     if (data.type === "claim" && data.id !== TAB_INSTANCE_ID) {
       isPrimaryTab = false;
       wsClient.leave();
-      nostrClient.disconnect();
       prefs.mode = "solo";
       applyVisuals();
-      showToast(prefs.lang === "en" ? "Active in another tab (Solo)" : "Đang hoạt động ở tab khác (Solo)");
+      showToast(prefs.lang === "en" ? "Active in another tab (Offline)" : "Đang hoạt động ở tab khác (Offline)");
     }
   });
 }
@@ -189,8 +182,8 @@ function updateStatusLabel(extra = "") {
     : dict.status_idle;
   const modeTag = prefs.mode === "solo"
     ? dict.solo
-    : `${dict[prefs.mode === "group" ? "nearby_group" : "global_mode"]} #${prefs.roomCode}`;
-  const countTag = prefs.mode !== "solo" && roomCounts.total > 0
+    : `${dict.nearby_group} #${prefs.roomCode}`;
+  const countTag = prefs.mode === "group" && roomCounts.total > 0
     ? (prefs.lang === "en" ? `${roomCounts.total} online` : `${roomCounts.total} người`)
     : "";
   const parts = [modeTag, base, countTag, extra].filter(Boolean);
@@ -215,6 +208,7 @@ function applyVisuals() {
   el.btnNamaste.classList.toggle("hidden", prefs.mode !== "group");
   if (prefs.mode === "solo") {
     roomCounts = { total: 0, meditating: 0 };
+    lastWsState = "";
     el.roster.classList.add("hidden");
   }
   updateStatusLabel(lastWsState);
@@ -309,7 +303,6 @@ function startSession() {
   syncWakeLock();
   updateStatusLabel(lastWsState);
   if (prefs.mode === "group" && isPrimaryTab) wsClient.updateStatus("meditating", session.endAt);
-  if (prefs.mode === "global" && isPrimaryTab) nostrClient.connect(prefs.roomCode, prefs.nickname, "meditating", session.endAt);
 }
 
 function togglePause() {
@@ -350,7 +343,7 @@ document.getElementById("btn-namaste").addEventListener("click", () => {
 
 let selectedModalMode = prefs.mode;
 document.getElementById("btn-join").addEventListener("click", () => {
-  selectedModalMode = prefs.mode;
+  selectedModalMode = prefs.mode === "solo" ? "solo" : "group";
   document.getElementById("input-nick").value = prefs.nickname;
   document.getElementById("input-room").value = prefs.roomCode;
   syncJoinModalUI();
@@ -360,7 +353,7 @@ document.getElementById("close-join").addEventListener("click", () => el.joinDia
 
 document.querySelectorAll("#join-dialog .tab").forEach((tab) => {
   tab.addEventListener("click", () => {
-    selectedModalMode = tab.dataset.mode;
+    selectedModalMode = tab.dataset.mode === "solo" ? "solo" : "group";
     syncJoinModalUI();
   });
 });
@@ -369,20 +362,15 @@ function syncJoinModalUI() {
   const dict = SATI_I18N[prefs.lang] || SATI_I18N.vi;
   document.querySelectorAll("#join-dialog .tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === selectedModalMode));
   document.getElementById("room-code-field").classList.toggle("hidden", selectedModalMode === "solo");
-  document.getElementById("global-consent-row").classList.toggle("hidden", selectedModalMode !== "global");
-  const note = document.getElementById("mode-note");
-  note.textContent = selectedModalMode === "group" ? dict.note_group : selectedModalMode === "global" ? dict.note_global : dict.note_solo;
+  document.getElementById("mode-note").textContent = selectedModalMode === "group" ? dict.note_group : dict.note_solo;
 }
 
 document.getElementById("join-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const nick = String(document.getElementById("input-nick").value || "Sky").trim().slice(0, 16) || "Sky";
   const room = /^[0-9]{4}$/.test(document.getElementById("input-room").value) ? document.getElementById("input-room").value : "0000";
-  if (selectedModalMode === "global" && !document.getElementById("input-global-consent").checked) return;
 
   wsClient.leave();
-  nostrClient.disconnect();
-
   prefs.mode = selectedModalMode;
   prefs.nickname = nick;
   prefs.roomCode = room;
@@ -398,16 +386,12 @@ document.getElementById("join-form").addEventListener("submit", (e) => {
       state: session.running ? (session.paused ? "paused" : "meditating") : "idle",
       endAt: session.endAt
     });
-  } else if (prefs.mode === "global") {
-    claimPrimaryTab("global", prefs.roomCode, prefs.nickname);
-    nostrClient.connect(prefs.roomCode, prefs.nickname, session.running ? "meditating" : "idle", session.endAt);
   }
   el.joinDialog.close();
 });
 
 document.getElementById("btn-leave-room").addEventListener("click", () => {
   wsClient.leave();
-  nostrClient.disconnect();
   prefs.mode = "solo";
   savePrefs(prefs);
   applyVisuals();
@@ -457,7 +441,7 @@ document.getElementById("btn-reset-prefs").addEventListener("click", () => {
 });
 
 document.addEventListener("visibilitychange", () => { syncWakeLock(); });
-window.addEventListener("beforeunload", () => { wsClient.leave(); nostrClient.disconnect(); });
+window.addEventListener("beforeunload", () => { wsClient.leave(); });
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
@@ -476,7 +460,4 @@ if (prefs.mode === "group") {
     state: "idle",
     endAt: 0
   });
-} else if (prefs.mode === "global") {
-  claimPrimaryTab("global", prefs.roomCode, prefs.nickname);
-  nostrClient.connect(prefs.roomCode, prefs.nickname, "idle", 0);
 }
