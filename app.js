@@ -11,7 +11,7 @@ const DEFAULT_PREFS = {
   showSeconds: false,
   nickname: "Sky",
   roomCode: "0000",
-  mode: "solo",
+  mode: "group",
   wsEndpoint: SATI_CLOCK_WS_ENDPOINT
 };
 
@@ -26,7 +26,10 @@ function loadPrefs() {
     const theme = ["gold", "cream", "green"].includes(parsed.theme) ? parsed.theme : "gold";
     const lang = ["vi", "en"].includes(parsed.lang) ? parsed.lang : "vi";
     const art = ["pavilion", "dots", "none"].includes(parsed.art) ? parsed.art : "pavilion";
-    const mode = ["solo", "group", "global"].includes(parsed.mode) ? parsed.mode : "solo";
+    const mode = ["solo", "group", "global"].includes(parsed.mode) ? parsed.mode : "group";
+    const wsEndpoint = /^wss?:\/\//i.test(String(parsed.wsEndpoint || "").trim())
+      ? String(parsed.wsEndpoint).trim()
+      : SATI_CLOCK_WS_ENDPOINT;
     return {
       ...DEFAULT_PREFS,
       ...parsed,
@@ -36,7 +39,8 @@ function loadPrefs() {
       theme,
       lang,
       art,
-      mode
+      mode,
+      wsEndpoint
     };
   } catch (_) {
     return { ...DEFAULT_PREFS };
@@ -319,7 +323,7 @@ document.getElementById("join-form").addEventListener("submit", (e) => {
 
   if (prefs.mode === "group") {
     wsClient.join({
-      endpoint: prefs.wsEndpoint,
+      endpoint: prefs.wsEndpoint || SATI_CLOCK_WS_ENDPOINT,
       roomCode: prefs.roomCode,
       nickname: prefs.nickname,
       state: session.running ? (session.paused ? "paused" : "meditating") : "idle",
@@ -350,7 +354,8 @@ document.getElementById("btn-settings").addEventListener("click", () => {
   document.getElementById("chk-keep-on").checked = prefs.keepOn;
   document.getElementById("chk-bell").checked = prefs.bell;
   document.getElementById("chk-seconds").checked = prefs.showSeconds;
-  document.getElementById("input-ws-url").value = prefs.wsEndpoint;
+  const wsInput = document.getElementById("input-ws-url");
+  if (wsInput) wsInput.value = prefs.wsEndpoint || SATI_CLOCK_WS_ENDPOINT;
   el.settingsDialog.showModal();
 });
 document.getElementById("close-settings").addEventListener("click", () => el.settingsDialog.close());
@@ -365,7 +370,8 @@ document.getElementById("btn-save-settings").addEventListener("click", () => {
   prefs.keepOn = document.getElementById("chk-keep-on").checked;
   prefs.bell = document.getElementById("chk-bell").checked;
   prefs.showSeconds = document.getElementById("chk-seconds").checked;
-  const wsUrl = document.getElementById("input-ws-url").value.trim();
+  const wsInput = document.getElementById("input-ws-url");
+  const wsUrl = wsInput ? wsInput.value.trim() : "";
   if (/^wss?:\/\//i.test(wsUrl)) prefs.wsEndpoint = wsUrl;
   savePrefs(prefs);
   applyVisuals();
@@ -390,3 +396,15 @@ if ("serviceWorker" in navigator) {
 applyVisuals();
 initSkyDots();
 requestAnimationFrame(drawLoop);
+
+if (prefs.mode === "group") {
+  wsClient.join({
+    endpoint: prefs.wsEndpoint || SATI_CLOCK_WS_ENDPOINT,
+    roomCode: prefs.roomCode,
+    nickname: prefs.nickname,
+    state: "idle",
+    endAt: 0
+  });
+} else if (prefs.mode === "global") {
+  nostrClient.connect(prefs.roomCode, prefs.nickname, "idle", 0);
+}
