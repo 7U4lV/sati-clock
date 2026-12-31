@@ -125,8 +125,13 @@ class SatiClockRoomClient {
       } catch (_) {}
     });
 
-    ws.addEventListener("close", () => {
+    ws.addEventListener("close", (ev) => {
       this.callbacks.onStateChange?.("disconnected");
+      if (ev.code === 4009) {
+        this.manualClose = true;
+        this.callbacks.onDuplicate?.();
+        return;
+      }
       if (!this.manualClose) this._scheduleReconnect();
     });
 
