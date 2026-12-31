@@ -1,10 +1,25 @@
 const SATI_CLOCK_WS_ENDPOINT = "wss://sati-clock-ws.tuananh-som2.workers.dev/";
 
+function getTabClientId() {
+  const key = "sati_clock_tab_cid";
+  try {
+    let cid = sessionStorage.getItem(key);
+    if (!cid) {
+      cid = (crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`).slice(0, 32);
+      sessionStorage.setItem(key, cid);
+    }
+    return cid;
+  } catch (_) {
+    return `tab-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
 class SatiClockRoomClient {
   constructor(callbacks = {}) {
     this.callbacks = callbacks;
     this.ws = null;
     this.endpoint = SATI_CLOCK_WS_ENDPOINT;
+    this.clientId = getTabClientId();
     this.roomCode = "0000";
     this.nickname = "Sky";
     this.state = "idle";
@@ -39,7 +54,7 @@ class SatiClockRoomClient {
     if (this.ws) {
       try {
         if (this.ws.readyState === WebSocket.OPEN) {
-          this.ws.send(JSON.stringify({ type: "leave", room: this.roomCode }));
+          this.ws.send(JSON.stringify({ type: "leave", room: this.roomCode, clientId: this.clientId }));
         }
         this.ws.close(1000, "left");
       } catch (_) {}
@@ -53,6 +68,7 @@ class SatiClockRoomClient {
     this._send({
       type: "status",
       room: this.roomCode,
+      clientId: this.clientId,
       nick: this.nickname,
       state: this.state,
       endAt: this.endAt
@@ -66,6 +82,7 @@ class SatiClockRoomClient {
     this._send({
       type: "namaste",
       room: this.roomCode,
+      clientId: this.clientId,
       from: this.nickname,
       ts: now
     });
@@ -79,6 +96,7 @@ class SatiClockRoomClient {
     const url = new URL(this.endpoint);
     url.searchParams.set("room", this.roomCode);
     url.searchParams.set("nick", this.nickname);
+    url.searchParams.set("cid", this.clientId);
 
     const ws = new WebSocket(url.toString());
     this.ws = ws;
@@ -89,6 +107,7 @@ class SatiClockRoomClient {
       this._send({
         type: "join",
         room: this.roomCode,
+        clientId: this.clientId,
         nick: this.nickname,
         state: this.state,
         endAt: this.endAt
