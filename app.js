@@ -59,6 +59,7 @@ let wakeLock = null;
 let audioUnlocked = false;
 let lastWsState = "";
 let roomCounts = { total: 0, meditating: 0 };
+let isPrimaryTab = true;
 const bellAudio = new Audio("./assets/meditation_bell.mp3");
 bellAudio.preload = "auto";
 
@@ -68,6 +69,11 @@ const wsClient = new SatiClockRoomClient({
   onStateChange: (st) => {
     lastWsState = st;
     updateStatusLabel(st);
+  },
+  onDuplicate: () => {
+    prefs.mode = "solo";
+    applyVisuals();
+    showToast(prefs.lang === "en" ? "Moved to another tab (Solo)" : "Đã chuyển sang tab khác (Solo)");
   }
 });
 const nostrClient = new SatiNostrBridge((ev) => {
@@ -90,6 +96,36 @@ const el = {
   joinDialog: document.getElementById("join-dialog"),
   settingsDialog: document.getElementById("settings-dialog")
 };
+
+const TAB_INSTANCE_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const tabChannel = "BroadcastChannel" in window ? new BroadcastChannel("sati_clock_single_tab") : null;
+
+function claimPrimaryTab(mode, roomCode, nickname) {
+  isPrimaryTab = true;
+  if (tabChannel) {
+    tabChannel.postMessage({
+      type: "claim",
+      id: TAB_INSTANCE_ID,
+      mode,
+      roomCode,
+      nickname
+    });
+  }
+}
+
+if (tabChannel) {
+  tabChannel.addEventListener("message", (ev) => {
+    const data = ev.data || {};
+    if (data.type === "claim" && data.id !== TAB_INSTANCE_ID) {
+      isPrimaryTab = false;
+      wsClient.leave();
+      nostrClient.disconnect();
+      prefs.mode = "solo";
+      applyVisuals();
+      showToast(prefs.lang === "en" ? "Active in another tab (Solo)" : "Đang hoạt động ở tab khác (Solo)");
+    }
+  });
+}
 
 function unlockAudioOnce() {
   if (audioUnlocked) return;
@@ -272,15 +308,15 @@ function startSession() {
   ringBell();
   syncWakeLock();
   updateStatusLabel(lastWsState);
-  if (prefs.mode === "group") wsClient.updateStatus("meditating", session.endAt);
-  if (prefs.mode === "global") nostrClient.connect(prefs.roomCode, prefs.nickname, "meditating", session.endAt);
+  if (prefs.mode === "group" && isPrimaryTab) wsClient.updateStatus("meditating", session.endAt);
+  if (prefs.mode === "global" && isPrimaryTab) nostrClient.connect(prefs.roomCode, prefs.nickname, "meditating", session.endAt);
 }
 
 function togglePause() {
   if (!session.running) return;
   session.paused = !session.paused;
   updateStatusLabel(lastWsState);
-  if (prefs.mode === "group") wsClient.updateStatus(session.paused ? "paused" : "meditating", session.endAt);
+  if (prefs.mode === "group" && isPrimaryTab) wsClient.updateStatus(session.paused ? "paused" : "meditating", session.endAt);
 }
 
 function endSession(completed = false) {
@@ -291,7 +327,7 @@ function endSession(completed = false) {
   if (completed) ringBell();
   syncWakeLock();
   updateStatusLabel(lastWsState);
-  if (prefs.mode === "group") wsClient.updateStatus("idle", 0);
+  if (prefs.mode === "group" && isPrimaryTab) wsClient.updateStatus("idle", 0);
 }
 
 el.timer.addEventListener("click", () => { unlockAudioOnce(); el.sheet.classList.toggle("hidden"); });
@@ -308,6 +344,7 @@ document.querySelectorAll("#duration-presets .chip").forEach((chip) => {
 });
 
 document.getElementById("btn-namaste").addEventListener("click", () => {
+  if (!isPrimaryTab) return;
   if (wsClient.sendNamaste()) showToast((SATI_I18N[prefs.lang] || SATI_I18N.vi).namaste_sent);
 });
 
@@ -353,6 +390,7 @@ document.getElementById("join-form").addEventListener("submit", (e) => {
   applyVisuals();
 
   if (prefs.mode === "group") {
+    claimPrimaryTab("group", prefs.roomCode, prefs.nickname);
     wsClient.join({
       endpoint: prefs.wsEndpoint || SATI_CLOCK_WS_ENDPOINT,
       roomCode: prefs.roomCode,
@@ -361,6 +399,7 @@ document.getElementById("join-form").addEventListener("submit", (e) => {
       endAt: session.endAt
     });
   } else if (prefs.mode === "global") {
+    claimPrimaryTab("global", prefs.roomCode, prefs.nickname);
     nostrClient.connect(prefs.roomCode, prefs.nickname, session.running ? "meditating" : "idle", session.endAt);
   }
   el.joinDialog.close();
@@ -429,6 +468,7 @@ initSkyDots();
 requestAnimationFrame(drawLoop);
 
 if (prefs.mode === "group") {
+  claimPrimaryTab("group", prefs.roomCode, prefs.nickname);
   wsClient.join({
     endpoint: prefs.wsEndpoint || SATI_CLOCK_WS_ENDPOINT,
     roomCode: prefs.roomCode,
@@ -437,5 +477,6 @@ if (prefs.mode === "group") {
     endAt: 0
   });
 } else if (prefs.mode === "global") {
+  claimPrimaryTab("global", prefs.roomCode, prefs.nickname);
   nostrClient.connect(prefs.roomCode, prefs.nickname, "idle", 0);
 }
