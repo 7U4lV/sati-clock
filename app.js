@@ -57,16 +57,24 @@ let prefs = loadPrefs();
 let session = { running: false, paused: false, elapsedSec: 0, targetSec: 0, endAt: 0 };
 let wakeLock = null;
 let audioUnlocked = false;
+let lastWsState = "";
+let roomCounts = { total: 0, meditating: 0 };
 const bellAudio = new Audio("./assets/meditation_bell.mp3");
 bellAudio.preload = "auto";
 
 const wsClient = new SatiClockRoomClient({
   onRoster: (peers) => renderRoster(peers),
   onNamaste: (msg) => showToast(`Namaste · ${msg.from || "peer"}`),
-  onStateChange: (st) => updateStatusLabel(st)
+  onStateChange: (st) => {
+    lastWsState = st;
+    updateStatusLabel(st);
+  }
 });
 const nostrClient = new SatiNostrBridge((ev) => {
-  if (ev === "connected" || ev === "disconnected" || ev === "error") updateStatusLabel(ev);
+  if (ev === "connected" || ev === "disconnected" || ev === "error") {
+    lastWsState = ev;
+    updateStatusLabel(ev);
+  }
 });
 
 const el = {
@@ -114,10 +122,24 @@ function showToast(text) {
 }
 
 function renderRoster(peers) {
+  const total = peers.length;
+  const meditating = peers.filter((p) => p.state === "meditating").length;
+  roomCounts = { total, meditating };
+
   el.roster.classList.remove("hidden");
-  el.roster.innerHTML = peers
-    .map((p) => `<span class="peer-pill">${escapeHtml(p.nick || "anon")} · ${escapeHtml(p.state || "idle")}</span>`)
-    .join("");
+  const summaryLabel = prefs.lang === "en"
+    ? `${total} in room · ${meditating} meditating`
+    : `${total} trong phòng · ${meditating} đang thiền`;
+  const youLabel = prefs.lang === "en" ? "you" : "bạn";
+
+  const pills = peers.map((p) => {
+    const isSelf = p.clientId && p.clientId === wsClient.clientId;
+    const tag = isSelf ? ` (${youLabel})` : "";
+    return `<span class="peer-pill">${escapeHtml(p.nick || "anon")}${tag} · ${escapeHtml(p.state || "idle")}</span>`;
+  });
+
+  el.roster.innerHTML = `<span class="peer-pill">${escapeHtml(summaryLabel)}</span>` + pills.join("");
+  updateStatusLabel(lastWsState);
 }
 
 function escapeHtml(s) {
@@ -129,8 +151,14 @@ function updateStatusLabel(extra = "") {
   const base = session.running
     ? (session.paused ? dict.status_paused : dict.status_meditating)
     : dict.status_idle;
-  const modeTag = prefs.mode === "solo" ? dict.solo : `${dict[prefs.mode === "group" ? "nearby_group" : "global_mode"]} #${prefs.roomCode}`;
-  el.status.textContent = extra ? `${modeTag} · ${base} · ${extra}` : `${modeTag} · ${base}`;
+  const modeTag = prefs.mode === "solo"
+    ? dict.solo
+    : `${dict[prefs.mode === "group" ? "nearby_group" : "global_mode"]} #${prefs.roomCode}`;
+  const countTag = prefs.mode !== "solo" && roomCounts.total > 0
+    ? (prefs.lang === "en" ? `${roomCounts.total} online` : `${roomCounts.total} người`)
+    : "";
+  const parts = [modeTag, base, countTag, extra].filter(Boolean);
+  el.status.textContent = parts.join(" · ");
 }
 
 function formatClock(sec) {
@@ -149,8 +177,11 @@ function applyVisuals() {
   el.pavilion.classList.toggle("hidden", prefs.art !== "pavilion");
   el.skyCanvas.classList.toggle("hidden", prefs.art !== "dots");
   el.btnNamaste.classList.toggle("hidden", prefs.mode !== "group");
-  if (prefs.mode === "solo") el.roster.classList.add("hidden");
-  updateStatusLabel();
+  if (prefs.mode === "solo") {
+    roomCounts = { total: 0, meditating: 0 };
+    el.roster.classList.add("hidden");
+  }
+  updateStatusLabel(lastWsState);
 }
 
 let skyDots = [];
@@ -240,7 +271,7 @@ function startSession() {
   session.endAt = session.targetSec > 0 ? Date.now() + session.targetSec * 1000 : 0;
   ringBell();
   syncWakeLock();
-  updateStatusLabel();
+  updateStatusLabel(lastWsState);
   if (prefs.mode === "group") wsClient.updateStatus("meditating", session.endAt);
   if (prefs.mode === "global") nostrClient.connect(prefs.roomCode, prefs.nickname, "meditating", session.endAt);
 }
@@ -248,7 +279,7 @@ function startSession() {
 function togglePause() {
   if (!session.running) return;
   session.paused = !session.paused;
-  updateStatusLabel();
+  updateStatusLabel(lastWsState);
   if (prefs.mode === "group") wsClient.updateStatus(session.paused ? "paused" : "meditating", session.endAt);
 }
 
@@ -259,7 +290,7 @@ function endSession(completed = false) {
   session.endAt = 0;
   if (completed) ringBell();
   syncWakeLock();
-  updateStatusLabel();
+  updateStatusLabel(lastWsState);
   if (prefs.mode === "group") wsClient.updateStatus("idle", 0);
 }
 
