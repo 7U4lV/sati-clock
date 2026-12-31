@@ -1,11 +1,10 @@
-const CACHE_NAME = "sati-clock-v4";
+const CACHE_NAME = "sati-clock-v5";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./i18n.js",
   "./sati-clock-ws.js",
-  "./nostr.js",
   "./app.js",
   "./manifest.json",
   "./assets/pavilion.webp",
