@@ -18,7 +18,7 @@ const DEFAULT_PREFS = {
 function loadPrefs() {
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + "prefs");
-    if (!raw) return { ...DEFAULT_PREFS };
+    if (!raw) return { ...DEFAULT_PREFS, mode: "group" };
     const parsed = JSON.parse(raw);
     const nick = String(parsed.nickname || "Sky").trim().slice(0, 16) || "Sky";
     const room = /^[0-9]{4}$/.test(String(parsed.roomCode || "")) ? String(parsed.roomCode) : "0000";
@@ -26,7 +26,6 @@ function loadPrefs() {
     const theme = ["gold", "cream", "green"].includes(parsed.theme) ? parsed.theme : "gold";
     const lang = ["vi", "en"].includes(parsed.lang) ? parsed.lang : "vi";
     const art = ["pavilion", "dots", "none"].includes(parsed.art) ? parsed.art : "pavilion";
-    const mode = parsed.mode === "solo" ? "solo" : "group";
     const wsEndpoint = /^wss?:\/\//i.test(String(parsed.wsEndpoint || "").trim())
       ? String(parsed.wsEndpoint).trim()
       : SATI_CLOCK_WS_ENDPOINT;
@@ -39,11 +38,11 @@ function loadPrefs() {
       theme,
       lang,
       art,
-      mode,
+      mode: "group",
       wsEndpoint
     };
   } catch (_) {
-    return { ...DEFAULT_PREFS };
+    return { ...DEFAULT_PREFS, mode: "group" };
   }
 }
 
@@ -71,9 +70,8 @@ const wsClient = new SatiClockRoomClient({
     updateStatusLabel(st);
   },
   onDuplicate: () => {
-    prefs.mode = "solo";
-    applyVisuals();
-    showToast(prefs.lang === "en" ? "Moved to another tab (Offline)" : "Đã chuyển sang tab khác (Offline)");
+    isPrimaryTab = false;
+    showToast(prefs.lang === "en" ? "Active in another tab" : "Đang hoạt động ở tab khác");
   }
 });
 
@@ -94,13 +92,12 @@ const el = {
 const TAB_INSTANCE_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const tabChannel = "BroadcastChannel" in window ? new BroadcastChannel("sati_clock_single_tab") : null;
 
-function claimPrimaryTab(mode, roomCode, nickname) {
+function claimPrimaryTab(roomCode, nickname) {
   isPrimaryTab = true;
   if (tabChannel) {
     tabChannel.postMessage({
       type: "claim",
       id: TAB_INSTANCE_ID,
-      mode,
       roomCode,
       nickname
     });
@@ -113,9 +110,9 @@ if (tabChannel) {
     if (data.type === "claim" && data.id !== TAB_INSTANCE_ID) {
       isPrimaryTab = false;
       wsClient.leave();
-      prefs.mode = "solo";
-      applyVisuals();
-      showToast(prefs.lang === "en" ? "Active in another tab (Offline)" : "Đang hoạt động ở tab khác (Offline)");
+      roomCounts = { total: 0, meditating: 0 };
+      el.roster.classList.add("hidden");
+      showToast(prefs.lang === "en" ? "Active in another tab" : "Đang hoạt động ở tab khác");
     }
   });
 }
@@ -180,10 +177,8 @@ function updateStatusLabel(extra = "") {
   const base = session.running
     ? (session.paused ? dict.status_paused : dict.status_meditating)
     : dict.status_idle;
-  const modeTag = prefs.mode === "solo"
-    ? dict.solo
-    : `${dict.nearby_group} #${prefs.roomCode}`;
-  const countTag = prefs.mode === "group" && roomCounts.total > 0
+  const modeTag = `${dict.nearby_group} #${prefs.roomCode}`;
+  const countTag = roomCounts.total > 0
     ? (prefs.lang === "en" ? `${roomCounts.total} online` : `${roomCounts.total} người`)
     : "";
   const parts = [modeTag, base, countTag, extra].filter(Boolean);
@@ -205,12 +200,7 @@ function applyVisuals() {
   applyI18n(prefs.lang);
   el.pavilion.classList.toggle("hidden", prefs.art !== "pavilion");
   el.skyCanvas.classList.toggle("hidden", prefs.art !== "dots");
-  el.btnNamaste.classList.toggle("hidden", prefs.mode !== "group");
-  if (prefs.mode === "solo") {
-    roomCounts = { total: 0, meditating: 0 };
-    lastWsState = "";
-    el.roster.classList.add("hidden");
-  }
+  el.btnNamaste.classList.remove("hidden");
   updateStatusLabel(lastWsState);
 }
 
@@ -302,14 +292,14 @@ function startSession() {
   ringBell();
   syncWakeLock();
   updateStatusLabel(lastWsState);
-  if (prefs.mode === "group" && isPrimaryTab) wsClient.updateStatus("meditating", session.endAt);
+  if (isPrimaryTab) wsClient.updateStatus("meditating", session.endAt);
 }
 
 function togglePause() {
   if (!session.running) return;
   session.paused = !session.paused;
   updateStatusLabel(lastWsState);
-  if (prefs.mode === "group" && isPrimaryTab) wsClient.updateStatus(session.paused ? "paused" : "meditating", session.endAt);
+  if (isPrimaryTab) wsClient.updateStatus(session.paused ? "paused" : "meditating", session.endAt);
 }
 
 function endSession(completed = false) {
@@ -320,7 +310,7 @@ function endSession(completed = false) {
   if (completed) ringBell();
   syncWakeLock();
   updateStatusLabel(lastWsState);
-  if (prefs.mode === "group" && isPrimaryTab) wsClient.updateStatus("idle", 0);
+  if (isPrimaryTab) wsClient.updateStatus("idle", 0);
 }
 
 el.timer.addEventListener("click", () => { unlockAudioOnce(); el.sheet.classList.toggle("hidden"); });
@@ -341,58 +331,35 @@ document.getElementById("btn-namaste").addEventListener("click", () => {
   if (wsClient.sendNamaste()) showToast((SATI_I18N[prefs.lang] || SATI_I18N.vi).namaste_sent);
 });
 
-let selectedModalMode = prefs.mode;
 document.getElementById("btn-join").addEventListener("click", () => {
-  selectedModalMode = prefs.mode === "solo" ? "solo" : "group";
   document.getElementById("input-nick").value = prefs.nickname;
   document.getElementById("input-room").value = prefs.roomCode;
-  syncJoinModalUI();
   el.joinDialog.showModal();
 });
 document.getElementById("close-join").addEventListener("click", () => el.joinDialog.close());
 
-document.querySelectorAll("#join-dialog .tab").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    selectedModalMode = tab.dataset.mode === "solo" ? "solo" : "group";
-    syncJoinModalUI();
-  });
-});
-
-function syncJoinModalUI() {
-  document.querySelectorAll("#join-dialog .tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === selectedModalMode));
-  document.getElementById("room-code-field").classList.toggle("hidden", selectedModalMode === "solo");
-}
-
 document.getElementById("join-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const nick = String(document.getElementById("input-nick").value || "Sky").trim().slice(0, 16) || "Sky";
-  const room = /^[0-9]{4}$/.test(document.getElementById("input-room").value) ? document.getElementById("input-room").value : "0000";
+  const room = /^[0-9]{4}$/.test(document.getElementById("input-room").value)
+    ? document.getElementById("input-room").value
+    : "0000";
 
   wsClient.leave();
-  prefs.mode = selectedModalMode;
+  prefs.mode = "group";
   prefs.nickname = nick;
   prefs.roomCode = room;
   savePrefs(prefs);
   applyVisuals();
 
-  if (prefs.mode === "group") {
-    claimPrimaryTab("group", prefs.roomCode, prefs.nickname);
-    wsClient.join({
-      endpoint: prefs.wsEndpoint || SATI_CLOCK_WS_ENDPOINT,
-      roomCode: prefs.roomCode,
-      nickname: prefs.nickname,
-      state: session.running ? (session.paused ? "paused" : "meditating") : "idle",
-      endAt: session.endAt
-    });
-  }
-  el.joinDialog.close();
-});
-
-document.getElementById("btn-leave-room").addEventListener("click", () => {
-  wsClient.leave();
-  prefs.mode = "solo";
-  savePrefs(prefs);
-  applyVisuals();
+  claimPrimaryTab(prefs.roomCode, prefs.nickname);
+  wsClient.join({
+    endpoint: prefs.wsEndpoint || SATI_CLOCK_WS_ENDPOINT,
+    roomCode: prefs.roomCode,
+    nickname: prefs.nickname,
+    state: session.running ? (session.paused ? "paused" : "meditating") : "idle",
+    endAt: session.endAt
+  });
   el.joinDialog.close();
 });
 
@@ -433,7 +400,7 @@ document.getElementById("btn-save-settings").addEventListener("click", () => {
 
 document.getElementById("btn-reset-prefs").addEventListener("click", () => {
   try { localStorage.removeItem(STORAGE_PREFIX + "prefs"); } catch (_) {}
-  prefs = { ...DEFAULT_PREFS };
+  prefs = { ...DEFAULT_PREFS, mode: "group" };
   applyVisuals();
   el.settingsDialog.close();
 });
@@ -449,13 +416,11 @@ applyVisuals();
 initSkyDots();
 requestAnimationFrame(drawLoop);
 
-if (prefs.mode === "group") {
-  claimPrimaryTab("group", prefs.roomCode, prefs.nickname);
-  wsClient.join({
-    endpoint: prefs.wsEndpoint || SATI_CLOCK_WS_ENDPOINT,
-    roomCode: prefs.roomCode,
-    nickname: prefs.nickname,
-    state: "idle",
-    endAt: 0
-  });
-}
+claimPrimaryTab(prefs.roomCode, prefs.nickname);
+wsClient.join({
+  endpoint: prefs.wsEndpoint || SATI_CLOCK_WS_ENDPOINT,
+  roomCode: prefs.roomCode,
+  nickname: prefs.nickname,
+  state: "idle",
+  endAt: 0
+});
