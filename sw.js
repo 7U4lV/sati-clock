@@ -1,4 +1,4 @@
-const CACHE_NAME = "sati-clock-v6";
+const CACHE_NAME = "sati-clock-v7";
 const ASSETS = [
   "./",
   "./index.html",
