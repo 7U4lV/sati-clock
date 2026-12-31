@@ -1,4 +1,4 @@
-const SATI_CLOCK_WS_ENDPOINT = "wss://sati-clock-ws.<subdomain>.workers.dev/";
+const SATI_CLOCK_WS_ENDPOINT = "wss://sati-clock-ws.tuananh-som2.workers.dev/";
 
 class SatiClockRoomClient {
   constructor(callbacks = {}) {
