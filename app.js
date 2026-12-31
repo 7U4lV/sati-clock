@@ -59,6 +59,7 @@ let audioUnlocked = false;
 let lastWsState = "";
 let roomCounts = { total: 0, meditating: 0 };
 let isPrimaryTab = true;
+let lastRosterKey = "";
 const bellAudio = new Audio("./assets/meditation_bell.mp3");
 bellAudio.preload = "auto";
 
@@ -80,6 +81,7 @@ const el = {
   date: document.getElementById("date-label"),
   status: document.getElementById("status-label"),
   pavilion: document.getElementById("pavilion-img"),
+  breathRing: document.getElementById("breath-ring"),
   skyCanvas: document.getElementById("sky-canvas"),
   breathCanvas: document.getElementById("breath-canvas"),
   sheet: document.getElementById("controls-sheet"),
@@ -111,6 +113,7 @@ if (tabChannel) {
       isPrimaryTab = false;
       wsClient.leave();
       roomCounts = { total: 0, meditating: 0 };
+      lastRosterKey = "";
       el.roster.classList.add("hidden");
       showToast(prefs.lang === "en" ? "Active in another tab" : "Đang hoạt động ở tab khác");
     }
@@ -148,6 +151,12 @@ function showToast(text) {
 }
 
 function renderRoster(peers) {
+  const key = JSON.stringify(
+    peers.map((p) => [p.clientId || "", p.nick || "", p.state || "", p.endAt || 0])
+  );
+  if (key === lastRosterKey) return;
+  lastRosterKey = key;
+
   const total = peers.length;
   const meditating = peers.filter((p) => p.state === "meditating").length;
   roomCounts = { total, meditating };
@@ -200,6 +209,7 @@ function applyVisuals() {
   applyI18n(prefs.lang);
   el.pavilion.classList.toggle("hidden", prefs.art !== "pavilion");
   el.skyCanvas.classList.toggle("hidden", prefs.art !== "dots");
+  el.breathCanvas.classList.add("hidden");
   el.btnNamaste.classList.remove("hidden");
   updateStatusLabel(lastWsState);
 }
@@ -228,34 +238,39 @@ let breathPhase = 0;
 function drawLoop(now) {
   const sysReduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const reduced = prefs.reduceMotion || sysReduce;
-  const targetFps = reduced ? 1 : (prefs.saverFps ? 12 : 30);
+
+  if (document.visibilityState !== "visible") {
+    requestAnimationFrame(drawLoop);
+    return;
+  }
+
+  const isActive = session.running && !session.paused && !reduced;
+  const targetFps = !isActive ? 1 : (prefs.saverFps ? 6 : 12);
   const interval = 1000 / targetFps;
 
-  if (document.visibilityState === "visible" && now - lastFrame >= interval) {
-    const dt = (now - lastFrame) / 1000;
+  if (now - lastFrame >= interval) {
+    const dt = Math.min(0.25, (now - lastFrame) / 1000);
     lastFrame = now;
 
-    const w = el.breathCanvas.width = el.breathCanvas.clientWidth;
-    const h = el.breathCanvas.height = el.breathCanvas.clientHeight;
-    const bctx = el.breathCanvas.getContext("2d");
-    bctx.clearRect(0, 0, w, h);
-
-    if (!reduced && session.running && !session.paused) {
-      breathPhase = (breathPhase + dt * 0.22) % (Math.PI * 2);
+    if (isActive) {
+      breathPhase = (breathPhase + dt * 0.65) % (Math.PI * 2);
+    } else {
+      breathPhase = 0;
     }
-    const ringColor = getComputedStyle(document.documentElement).getPropertyValue("--ring").trim();
-    const radius = Math.min(w, h) * 0.26 + (reduced ? 0 : Math.sin(breathPhase) * 14);
-    bctx.strokeStyle = ringColor;
-    bctx.globalAlpha = 0.35;
-    bctx.lineWidth = 2;
-    bctx.beginPath();
-    bctx.arc(w / 2, h / 2, radius, 0, Math.PI * 2);
-    bctx.stroke();
 
-    if (prefs.art === "dots") {
+    if (el.breathRing) {
+      const wave = isActive ? (Math.sin(breathPhase) + 1) * 0.5 : 0.5;
+      const scale = (0.94 + wave * 0.12).toFixed(3);
+      const alpha = (0.28 + wave * 0.24).toFixed(2);
+      el.breathRing.style.transform = `translateZ(0) scale(${scale})`;
+      el.breathRing.style.opacity = alpha;
+    }
+
+    if (prefs.art === "dots" && isActive) {
       const sw = el.skyCanvas.width = el.skyCanvas.clientWidth;
       const sh = el.skyCanvas.height = el.skyCanvas.clientHeight;
       const sctx = el.skyCanvas.getContext("2d");
+      const ringColor = getComputedStyle(document.documentElement).getPropertyValue("--ring").trim();
       sctx.clearRect(0, 0, sw, sh);
       sctx.fillStyle = ringColor;
       for (const d of skyDots) {
@@ -346,6 +361,7 @@ document.getElementById("join-form").addEventListener("submit", (e) => {
     : "0000";
 
   wsClient.leave();
+  lastRosterKey = "";
   prefs.mode = "group";
   prefs.nickname = nick;
   prefs.roomCode = room;
